@@ -70,11 +70,13 @@ jobs:
           npm run build
           node tools/check_dist.mjs
           jq -n --arg sha "$REVISION" --arg pr "$PR" '{sha:$sha,pull_request:($pr|tonumber)}' > dist/preview.json
+          mkdir -p preview
+          mv dist "preview/pr-$PR"
           printf 'Preview after publish: https://gauthamcodes.github.io%s\n' "$LAB_BASE" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: pr-${{ matrix.pr.number }}
-          path: lab_web/dist
+          path: lab_web/preview
           include-hidden-files: true
           retention-days: 2
 
@@ -95,11 +97,16 @@ jobs:
         with:
           pattern: pr-*
           path: site
+          merge-multiple: true
       - name: List the previews
         env:
           PREVIEWS: ${{ needs.discover.outputs.prs }}
         run: |
           mkdir -p site
+          while IFS=$'\t' read -r pr sha; do
+            test -f "site/pr-$pr/index.html"
+            jq -e --arg sha "$sha" '.sha == $sha' "site/pr-$pr/preview.json" >/dev/null
+          done < <(jq -r '.[] | [.number, .sha] | @tsv' <<< "$PREVIEWS")
           {
             printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>COCO Lab staging</title><h1>COCO Lab previews</h1><ul>'
             jq -r '.[] | "<li><a href=\"pr-\(.number)/\">PR #\(.number)</a> · \(.sha[0:12])</li>"' <<< "$PREVIEWS"
